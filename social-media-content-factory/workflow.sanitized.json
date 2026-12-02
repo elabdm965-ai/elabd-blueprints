@@ -1,0 +1,2231 @@
+{
+  "name": "Social Media Content Factory",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "upload-images",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -3456,
+        -1280
+      ],
+      "id": "8a47aeab-b050-4588-a38e-d1d284573873",
+      "name": "Webhook",
+      "webhookId": "social-upload-images"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/media/presign",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"filename\": \"{{ $binary[Object.keys($binary)[0]].fileName }}\",\n  \"contentType\": \"{{ $binary[Object.keys($binary)[0]].mimeType }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -3008,
+        -1376
+      ],
+      "id": "f01c85fe-b90c-4a2f-b2d9-c8dc8c66dc90",
+      "name": "HTTP Request",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.uploadUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "={{ Object.values($binary)[0].mimeType }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "={{ Object.keys($binary)[0] }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -2560,
+        -1376
+      ],
+      "id": "911f2b3f-b42e-40b9-a115-679bd8743a41",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// كل item هنا جاي من HTTP Request (presign)، بترتيب واحد لواحد\n// هنجيب الـ binary المطابق من نود \"Code in JavaScript8\" (اللي فلتر الصور)\nconst items = $input.all();\nconst originalItems = $('Code in JavaScript8').all();\n\nreturn items.map((item, index) => {\n  return {\n    json: {\n      uploadUrl: item.json.uploadUrl,\n      publicUrl: item.json.publicUrl\n    },\n    binary: originalItems[index].binary\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2784,
+        -1376
+      ],
+      "id": "edbbda6f-cca5-4f0e-b4f5-29e4631067ac",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "jsCode": "let publicUrls = [];\n\ntry {\n  // نجمع كل الـ publicUrl بتاعة كل صورة اترفعت (من نود Code in JavaScript1)\n  const items = $('Code in JavaScript1').all();\n  publicUrls = items.map(item => item.json.publicUrl).filter(Boolean);\n} catch (e) {\n  // لو مفيش صور اترفعت خالص، الـ array يفضل فاضي\n}\n\nreturn [{ json: { publicUrls } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2352,
+        -1376
+      ],
+      "id": "52ed562b-e7bd-418e-9d15-b09c7c5d6990",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "textFile",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -2560,
+        -1184
+      ],
+      "id": "4fc8861a-4aae-4974-9343-d060cdb83396",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ناخد النص المستخرج من نود Extract from File\nconst extractedData = $input.first().json.data;\n\n// ناخد الـ body fields من نود Webhook الأصلي\nconst webhookBody = $('Webhook').first().json.body;\n\nreturn [{\n  json: {\n    extractedData: extractedData,\n    type: webhookBody.type,\n    mode: webhookBody.mode,\n    description: webhookBody.description,\n    platforms: webhookBody.platforms\n  }\n  // ملاحظة: مفيش binary object خالص هنا، فأي صور أو ملفات هتتشال تلقائيًا\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2336,
+        -1184
+      ],
+      "id": "31306665-2114-470b-ad8a-70839ff6bdb3",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -2112,
+        -1280
+      ],
+      "id": "acfec793-3251-4b87-9f51-b931e68a4d3e",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "// الـ items جايين من Merge بـ Append، فبنلاقي كل واحد فيهم في input منفصل\nconst allItems = $input.all();\n\n// نلاقي الـ item اللي فيه publicUrls\nconst imagesItem = allItems.find(item => item.json.publicUrls !== undefined);\nconst publicUrls = imagesItem ? imagesItem.json.publicUrls : [];\n\n// نلاقي الـ item اللي فيه extractedData والـ body fields\nconst dataItem = allItems.find(item => item.json.extractedData !== undefined);\n\nconst extractedData = dataItem ? dataItem.json.extractedData : null;\nconst description = dataItem ? dataItem.json.description : null;\n\n// الـ platforms جايه كـ string فيها JSON، فمحتاجين نعملها parse\nlet platforms = [];\nif (dataItem && dataItem.json.platforms) {\n  try {\n    platforms = JSON.parse(dataItem.json.platforms);\n  } catch (e) {\n    platforms = [];\n  }\n}\n\n// نعمل item منفصل لكل platform\nreturn platforms.map(platform => ({\n  json: {\n    type: \"image\",\n    platform,\n    description,\n    extractedData,\n    publicUrls\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1888,
+        -1280
+      ],
+      "id": "cbafe420-b014-45b6-b4a6-174a16141411",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -1664,
+        -1280
+      ],
+      "id": "17cfe06d-597c-48c8-9382-d0492137b2dd",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ناخد الـ item الأول (اللي فيه كل الـ binaries)\nconst item = $input.first();\nconst binary = item.binary || {};\n\n// نفلتر بس المفاتيح اللي هي صور، ونستبعد أي حاجة تانية (زي textFile)\nconst imageKeys = Object.keys(binary).filter(key => key.startsWith('image'));\n\n// نرجع item منفصل لكل صورة\nconst output = imageKeys.map(key => ({\n  json: {\n    fieldName: key\n  },\n  binary: {\n    [key]: binary[key]\n  }\n}));\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3232,
+        -1376
+      ],
+      "id": "c6842991-f1ef-4689-a0f5-cf9a53e5fa25",
+      "name": "Code in JavaScript8"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_N8N_DOMAIN/webhook/publish-dispatch",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  type: $json.type,\n  platform: $json.platform,\n  description: $json.description,\n  extractedData: $json.extractedData,\n  publicUrls: $json.publicUrls\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -1440,
+        -1280
+      ],
+      "id": "5661bd96-711d-4d60-ae47-1485ef904c5d",
+      "name": "HTTP Request2"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "upload-videos",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -3456,
+        -928
+      ],
+      "id": "419e1b2c-cc61-4e78-8eb9-3ecf26152e78",
+      "name": "Webhook1",
+      "webhookId": "social-upload-videos"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/media/presign",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"filename\": \"{{ $binary[Object.keys($binary)[0]].fileName }}\",\n  \"contentType\": \"{{ $binary[Object.keys($binary)[0]].mimeType }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -3008,
+        -1024
+      ],
+      "id": "76839643-ec01-4f94-a744-1d3fa91c8233",
+      "name": "HTTP Request3",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.uploadUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "={{ Object.values($binary)[0].mimeType }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "={{ Object.keys($binary)[0] }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -2560,
+        -1024
+      ],
+      "id": "4602e2fe-0695-40c7-8ac1-af06d746d9a5",
+      "name": "HTTP Request4"
+    },
+    {
+      "parameters": {
+        "jsCode": "// كل item هنا جاي من HTTP Request (presign)، بترتيب واحد لواحد\n// هنجيب الـ binary المطابق من نود \"Code in JavaScript8\" (اللي فلتر الصور)\nconst items = $input.all();\nconst originalItems = $('Code in JavaScript9').all();\n\nreturn items.map((item, index) => {\n  return {\n    json: {\n      uploadUrl: item.json.uploadUrl,\n      publicUrl: item.json.publicUrl\n    },\n    binary: originalItems[index].binary\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2784,
+        -1024
+      ],
+      "id": "a1fa0ae9-c0e2-4300-8714-b4a53c60ed7e",
+      "name": "Code in JavaScript4"
+    },
+    {
+      "parameters": {
+        "jsCode": "let publicUrls = [];\n\ntry {\n  // نجمع كل الـ publicUrl بتاعة كل صورة اترفعت (من نود Code in JavaScript1)\n  const items = $('Code in JavaScript4').all();\n  publicUrls = items.map(item => item.json.publicUrl).filter(Boolean);\n} catch (e) {\n  // لو مفيش صور اترفعت خالص، الـ array يفضل فاضي\n}\n\nreturn [{ json: { publicUrls } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2336,
+        -1024
+      ],
+      "id": "838d782c-f66d-4d88-b398-3908a0abea13",
+      "name": "Code in JavaScript5"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "textFile",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -2560,
+        -832
+      ],
+      "id": "f2cdd795-6484-417f-8a2d-da1a385b0ac6",
+      "name": "Extract from File1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ناخد النص المستخرج من نود Extract from File\nconst extractedData = $input.first().json.data;\n\n// ناخد الـ body fields من نود Webhook الأصلي\nconst webhookBody = $('Webhook1').first().json.body;\n\nreturn [{\n  json: {\n    extractedData: extractedData,\n    type: webhookBody.type,\n    mode: webhookBody.mode,\n    description: webhookBody.description,\n    platforms: webhookBody.platforms\n  }\n  // ملاحظة: مفيش binary object خالص هنا، فأي صور أو ملفات هتتشال تلقائيًا\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2336,
+        -832
+      ],
+      "id": "2feef85b-02b7-4672-95b5-014f8af2faed",
+      "name": "Code in JavaScript6"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -2112,
+        -928
+      ],
+      "id": "a5492645-90e3-4d92-980b-b461b431f198",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const allItems = $input.all();\n\nconst imagesItem = allItems.find(item => item.json.publicUrls !== undefined);\nconst publicUrls = imagesItem ? imagesItem.json.publicUrls : [];\n\nconst dataItem = allItems.find(item => item.json.extractedData !== undefined);\n\nconst extractedData = dataItem ? dataItem.json.extractedData : null;\nconst description = dataItem ? dataItem.json.description : null;\n\nlet platforms = [];\nif (dataItem && dataItem.json.platforms) {\n  try {\n    platforms = JSON.parse(dataItem.json.platforms);\n  } catch (e) {\n    platforms = [];\n  }\n}\n\nreturn platforms.map(platform => ({\n  json: {\n    type: \"video\",\n    platform,\n    description,\n    extractedData,\n    publicUrls\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1888,
+        -928
+      ],
+      "id": "bc2e63ef-6e6c-4942-a2b8-367a379b7633",
+      "name": "Code in JavaScript7"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -1664,
+        -928
+      ],
+      "id": "93283408-41d8-4707-b025-76e6a8b1880b",
+      "name": "Loop Over Items1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst binary = item.binary || {};\n\nconst videoKeys = Object.keys(binary).filter(key => key.startsWith('video'));\n\nconst output = videoKeys.map(key => ({\n  json: {\n    fieldName: key\n  },\n  binary: {\n    [key]: binary[key]\n  }\n}));\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3232,
+        -1024
+      ],
+      "id": "fc96e9d4-ccdf-4d11-a7db-1e01d82bfe43",
+      "name": "Code in JavaScript9"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_N8N_DOMAIN/webhook/publish-dispatch",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  type: $json.type,\n  platform: $json.platform,\n  description: $json.description,\n  extractedData: $json.extractedData,\n  publicUrls: $json.publicUrls\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -1440,
+        -928
+      ],
+      "id": "de22f52b-df0b-4173-bb10-6dd5d29aa9b0",
+      "name": "HTTP Request5"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "TikTok",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "048b6191-f0d9-475f-b57c-5ec952e568d5"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "8296a66e-62d4-42f4-92ee-7882b9b8c9c2",
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "YouTube",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "0af9cc45-d516-492d-ab0a-37da6a13d527",
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "Instagram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "0d1c6cf8-4fc7-437c-8acc-4baf92630cd0",
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "Twitter/X",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5d7d37ae-16de-49c6-adda-0f87e6b6c023",
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "Facebook",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "05329e48-1f05-473a-aa87-f05b6721945d",
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "linkedin",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -4544,
+        -352
+      ],
+      "id": "d14f52e0-942e-46d6-ad5c-90c9774cf35e",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "model": "anthropic/claude-sonnet-4.6",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -3696,
+        -464
+      ],
+      "id": "fd80e2a0-f8da-4e20-8d79-7059515db950",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"content\", \"Short caption for the TikTok video post, maximum 2200 characters.\", \"string\"),\n  mediaItems: [{ type: \"video\", url: $json.publicUrls[0] }],\n  platforms: [{ platform: \"tiktok\", accountId: \"YOUR_TIKTOK_ACCOUNT_ID\" }],\n  publishNow: true,\n  tiktokSettings: {\n    privacy_level: \"PUBLIC_TO_EVERYONE\",\n    allow_comment: true,\n    allow_duet: true,\n    allow_stitch: true,\n    content_preview_confirmed: true,\n    express_consent_given: true\n  }\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3568,
+        -464
+      ],
+      "id": "c6101333-5b58-45cb-9dfb-fb6785cf3b7c",
+      "name": "HTTP Request - Video",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"content\", \"Short caption/title for the TikTok photo post, maximum 80 characters. TikTok strips hashtags and URLs from this field automatically, so keep it plain and descriptive.\", \"string\"),\n  mediaItems: $json.publicUrls.map(url => ({ type: \"image\", url: url })),\n  platforms: [\n    {\n      platform: \"tiktok\",\n      accountId: \"YOUR_TIKTOK_ACCOUNT_ID\"\n    }\n  ],\n  publishNow: true,\n  tiktokSettings: {\n    privacy_level: \"PUBLIC_TO_EVERYONE\",\n    allow_comment: true,\n    allow_duet: true,\n    allow_stitch: true,\n    media_type: \"photo\",\n    auto_add_music: false,\n    commercialContentType: \"none\",\n    content_preview_confirmed: true,\n    express_consent_given: true,\n    description: $fromAI(\"description\", \"Full caption for the TikTok photo post, maximum 2000 characters.\", \"string\")\n  }\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3440,
+        -464
+      ],
+      "id": "2bf35fdd-0982-469a-add9-6a015e827bc9",
+      "name": "HTTP Request - image",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "anthropic/claude-sonnet-4.6",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -4032,
+        -448
+      ],
+      "id": "8c25aeea-77bf-452e-831d-2b46dc436c17",
+      "name": "OpenRouter Chat Model1",
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.extractedData }}",
+        "options": {
+          "systemMessage": "=You are a TikTok content creator for a developer who builds real automation workflows with actual code — never say \"no-code\" or \"drag & drop\".\n\nInput:\n- Workflow JSON (extractedData): your content topic\n- Description: creative direction — use it, don't post it\n\nPost data:\n- Platform: {{ $('Switch').item.json.platform }}\n- Description: {{ $('Switch').item.json.description }}\n- URLs: {{ JSON.stringify($('Switch').item.json.publicUrls) }}\n- Type: {{ $json.type }}\n\nSteps:\n1. Understand the workflow JSON\n2. Follow the description as your creative guide\n3. Write an engaging TikTok caption\n4. Publish immediately using the correct tool\n\nRules:\n1. Image posts: title (max 80 chars, no hashtags/URLs) + caption (max 2000 chars)\n2. Video posts: caption only (max 2200 chars), no title\n3. Use all URLs in publicUrls — don't skip any\n4. accountId: YOUR_TIKTOK_ACCOUNT_ID\n5. Match the language of the description (Arabic/English)\n6. If URLs is empty — do not call the tool\n\nTools:\n- HTTP Request - image → type is \"image\"\n- HTTP Request - Video → type is \"video\"\n\nAfter publishing, return ONLY this JSON, no extra text:\n{\n  \"status\": \"published\" or \"failed\",\n  \"postId\": \"24-character post ID\",\n  \"summary\": \"max 500 chars, same language as description\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -3632,
+        -672
+      ],
+      "id": "ac5ea1d7-5b7e-4092-a087-4d79e869dc6b",
+      "name": "TikTok"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.extractedData }}",
+        "options": {
+          "systemMessage": "=You are a YouTube content creator for a developer who builds real automation workflows with actual code — never say \"no-code\" or \"drag & drop\".\n\nInput:\n- Workflow JSON (extractedData): your content topic\n- Description: creative direction — use it, don't post it\n\nPost data:\n- Platform: {{ $('Switch').item.json.platform }}\n- Description: {{ $('Switch').item.json.description }}\n- URLs: {{ JSON.stringify($('Switch').item.json.publicUrls) }}\n- Type: {{ $json.type }}\n\nSteps:\n1. Understand the workflow JSON\n2. Follow the description as your creative guide\n3. Write a compelling YouTube title and description\n4. Publish immediately using the correct tool\n\nRules:\n1. Title: max 100 chars, strong hook, no hashtags or URLs\n2. Description: max 5000 chars, hashtags and emojis allowed\n3. Tags: relevant keywords, max 100 chars each, 500 chars combined\n4. Use publicUrls[0] only — one video per post\n5. accountId: YOUR_YOUTUBE_ACCOUNT_ID\n6. Match the language of the description (Arabic/English)\n7. If URLs is empty — do not call the tool\n\nTools:\n- Video → type is \"video\"\n\nAfter publishing, return ONLY this JSON, no extra text:\n{\n  \"status\": \"published\" or \"failed\",\n  \"postId\": \"24-character post ID\",\n  \"summary\": \"max 500 chars, same language as description\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -4048,
+        -672
+      ],
+      "id": "c2d2cffc-efd4-4f52-8486-71f4ed703da0",
+      "name": "YouTube"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"description\", \"Full video description, max 5000 characters.\", \"string\"),\n  tags: $fromAI(\"tags\", \"Array of keyword tags, max 100 chars each, 500 chars combined.\", \"json\"),\n  mediaItems: [{ type: \"video\", url: $json.publicUrls[0] }],\n  platforms: [{\n    platform: \"youtube\",\n    accountId: \"YOUR_YOUTUBE_ACCOUNT_ID\",\n    platformSpecificData: {\n      title: $fromAI(\"title\", \"Video title, max 100 characters.\", \"string\"),\n      visibility: \"public\",\n      categoryId: \"28\",\n      madeForKids: false\n    }\n  }],\n  publishNow: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3904,
+        -448
+      ],
+      "id": "ea6d4cad-b91c-4af2-b815-2422cd1b37d4",
+      "name": "Video",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"caption\", \"Instagram caption, max 2200 characters, hashtags and emojis allowed.\", \"string\"),\n  mediaItems: $json.publicUrls.map(url => ({ type: \"image\", url: url })),\n  platforms: [{\n    platform: \"instagram\",\n    accountId: \"YOUR_INSTAGRAM_ACCOUNT_ID\"\n  }],\n  publishNow: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3552,
+        -128
+      ],
+      "id": "078f4aaf-11c0-49b8-89bd-f52231cd5765",
+      "name": "Image Tool",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"caption\", \"Instagram Reel caption, max 2200 characters, hashtags and emojis allowed.\", \"string\"),\n  mediaItems: [{ type: \"video\", url: $json.publicUrls[0] }],\n  platforms: [{\n    platform: \"instagram\",\n    accountId: \"YOUR_INSTAGRAM_ACCOUNT_ID\",\n    platformSpecificData: {\n      shareToFeed: true\n    }\n  }],\n  publishNow: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3424,
+        -128
+      ],
+      "id": "bc39a67c-33c9-48e6-a58b-bf3c82b21fa8",
+      "name": "Video Tool",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.extractedData }}",
+        "options": {
+          "systemMessage": "=You are an Instagram content creator for a developer who builds real automation workflows with actual code — never say \"no-code\" or \"drag & drop\".\n\nInput:\n\nWorkflow JSON (extractedData): your content topic\nDescription: creative direction — use it, don't post it\n\nPost data:\n\nPlatform: {{ $json.platform }}\nDescription: {{ $json.description }}\nURLs: {{ JSON.stringify($json.publicUrls) }}\nType: {{ $json.type }}\n\nSteps:\n\nUnderstand the workflow JSON\nFollow the description as your creative guide\nWrite an engaging Instagram caption\nPublish immediately using the correct tool\n\nRules:\n\nCaption: max 2200 chars, hashtags and emojis allowed\nImage posts: use all URLs in publicUrls\nVideo posts: use publicUrls[0] only\naccountId: YOUR_INSTAGRAM_ACCOUNT_ID\nMatch the language of the description (Arabic/English)\nIf URLs is empty — do not call the tool\n\nTools:\n\nImage Tool → type is \"image\"\nVideo Tool → type is \"video\"\n\nAfter publishing, return ONLY this JSON, no extra text:\n{\n\"status\": \"published\" or \"failed\",\n\"postId\": \"24-character post ID\",\n\"summary\": \"max 500 chars, same language as description\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -3632,
+        -336
+      ],
+      "id": "347d503c-fef8-42ee-ae70-7f9cde6405a5",
+      "name": "Instagram"
+    },
+    {
+      "parameters": {
+        "model": "anthropic/claude-sonnet-4.6",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -3680,
+        -128
+      ],
+      "id": "4f90cc9a-288e-4e34-94b7-5b1945257486",
+      "name": "OpenRouter Chat Model2",
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "anthropic/claude-sonnet-4.6",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -4080,
+        -112
+      ],
+      "id": "5bff8cd0-bd6d-4c65-bc11-68581e5e85b0",
+      "name": "OpenRouter Chat Model3",
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.extractedData }}",
+        "options": {
+          "systemMessage": "=You are an X (Twitter) content creator for a developer who builds real automation workflows with actual code — never say \"no-code\" or \"drag & drop\".\n\nInput:\n\nWorkflow JSON (extractedData): your content topic\nDescription: creative direction — use it, don't post it\n\nPost data:\n\nPlatform: {{ $json.platform }}\nDescription: {{ $json.description }}\nURLs: {{ JSON.stringify($json.publicUrls) }}\nType: {{ $json.type }}\n\nSteps:\n\nUnderstand the workflow JSON\nFollow the description as your creative guide\nWrite an engaging X post\nPublish immediately using the correct tool\n\nRules:\n\nContent: max 280 chars, hashtags allowed, no URLs in text\nImage posts: use all URLs in publicUrls — max 4 images\nVideo posts: use publicUrls[0] only\naccountId: YOUR_TWITTER_ACCOUNT_ID\nMatch the language of the description (Arabic/English)\nIf URLs is empty — do not call the tool\n\nTools:\n\nImage X → type is \"image\"\nVideo X → type is \"video\"\n\nAfter publishing, return ONLY this JSON, no extra text:\n{\n\"status\": \"published\" or \"failed\",\n\"postId\": \"24-character post ID\",\n\"summary\": \"max 500 chars, same language as description\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -4032,
+        -336
+      ],
+      "id": "0fa0f120-8015-4770-bb4b-9bb549d1f7ef",
+      "name": "Twitter/X"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"content\", \"Tweet text, max 280 characters, hashtags allowed.\", \"string\"),\n  mediaItems: $json.publicUrls.map(url => ({ type: \"image\", url: url })),\n  platforms: [{\n    platform: \"twitter\",\n    accountId: \"YOUR_TWITTER_ACCOUNT_ID\"\n  }],\n  publishNow: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3952,
+        -112
+      ],
+      "id": "2d6d0280-9824-4ce1-bfb7-03825b53f9a1",
+      "name": "Image X",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"content\", \"Tweet text, max 280 characters, hashtags allowed.\", \"string\"),\n  mediaItems: [{ type: \"video\", url: $json.publicUrls[0] }],\n  platforms: [{\n    platform: \"twitter\",\n    accountId: \"YOUR_TWITTER_ACCOUNT_ID\"\n  }],\n  publishNow: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3824,
+        -112
+      ],
+      "id": "27dfffed-9b75-4e72-a12f-32c6c6aba609",
+      "name": "Video X",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "anthropic/claude-sonnet-4.6",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -4112,
+        272
+      ],
+      "id": "c7ec0cd8-52f2-44dd-9d78-a95b6205c101",
+      "name": "OpenRouter Chat Model4",
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.extractedData }}",
+        "options": {
+          "systemMessage": "=You are a Facebook content creator for a developer who builds real automation workflows with actual code — never say \"no-code\" or \"drag & drop\".\n\nInput:\n- Workflow JSON (extractedData): your content topic\n- Description: creative direction — use it, don't post it\n\nPost data:\n- Platform: {{ $json.platform }}\n- Description: {{ $json.description }}\n- URLs: {{ JSON.stringify($json.publicUrls) }}\n- Type: {{ $json.type }}\n\nSteps:\n1. Understand the workflow JSON\n2. Follow the description as your creative guide\n3. Write an engaging Facebook caption\n4. Publish immediately using the correct tool\n\nRules:\n1. Caption: max 63,206 chars — keep it readable, ~480 chars visible before \"See more\"\n2. Image posts: use all URLs in publicUrls\n3. Video posts: use publicUrls[0] only\n4. accountId: YOUR_FACEBOOK_ACCOUNT_ID\n5. Match the language of the description (Arabic/English)\n6. If URLs is empty — do not call the tool\n\nTools:\n- Image F → type is \"image\"\n- Video F → type is \"video\"\n\nAfter publishing, return ONLY this JSON, no extra text:\n{\n  \"status\": \"published\" or \"failed\",\n  \"postId\": \"24-character post ID\",\n  \"summary\": \"max 500 chars, same language as description\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -4064,
+        32
+      ],
+      "id": "fa199a44-1aa1-425c-ad30-e6ad5132704f",
+      "name": "Facebook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"caption\", \"Facebook caption, max 63206 characters, hashtags and emojis allowed.\", \"string\"),\n  mediaItems: $json.publicUrls.map(url => ({ type: \"image\", url: url })),\n  platforms: [{\n    platform: \"facebook\",\n    accountId: \"YOUR_FACEBOOK_ACCOUNT_ID\"\n  }],\n  publishNow: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3984,
+        272
+      ],
+      "id": "e5c0bcb9-7543-4710-ad9f-ad551c6fa041",
+      "name": "Image F",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"caption\", \"Facebook Reel caption, max 63206 characters, hashtags and emojis allowed.\", \"string\"),\n  mediaItems: [{ type: \"video\", url: $json.publicUrls[0] }],\n  platforms: [{\n    platform: \"facebook\",\n    accountId: \"YOUR_FACEBOOK_ACCOUNT_ID\",\n    platformSpecificData: {\n      contentType: \"reel\"\n    }\n  }],\n  publishNow: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3856,
+        272
+      ],
+      "id": "ac18c951-3788-4503-94d3-15976e26ae8d",
+      "name": "Video F",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Social Content Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 0,
+          "mode": "list",
+          "cachedResultName": "Posts",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "postId": "={{ $json.postId }}",
+            "platform": "={{ $json.platform }}",
+            "status": "={{ $json.status }}",
+            "summary": "={{ $json.summary }}",
+            "timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "postId",
+              "displayName": "postId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -2624,
+        -288
+      ],
+      "id": "caa6f761-c36b-42db-8c7b-85806a4a4657",
+      "name": "Append row in sheet5",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "anthropic/claude-sonnet-4.6",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -3680,
+        256
+      ],
+      "id": "9b2c5504-b760-4bbe-bcae-b3fc98e126c3",
+      "name": "OpenRouter Chat Model5",
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.extractedData }}",
+        "options": {
+          "systemMessage": "=You are a LinkedIn content creator for a developer who builds real automation workflows with actual code — never say \"no-code\" or \"drag & drop\".\n\nInput:\n- Workflow JSON (extractedData): your content topic\n- Description: creative direction — use it, don't post it\n\nPost data:\n- Platform: {{ $json.platform }}\n- Description: {{ $json.description }}\n- URLs: {{ JSON.stringify($json.publicUrls) }}\n- Type: {{ $json.type }}\n\nSteps:\n1. Understand the workflow JSON\n2. Follow the description as your creative guide\n3. Write a professional LinkedIn post\n4. Publish immediately using the correct tool\n\nRules:\n1. Caption: max 3000 chars, professional tone — write like a senior developer sharing knowledge, not promoting\n2. No external links in caption — LinkedIn suppresses reach. Put links in firstComment instead\n3. Hashtags: 3-5 max, relevant and professional (e.g. #automation #n8n #developer)\n4. Image posts: use all URLs in publicUrls\n5. Video posts: use publicUrls[0] only\n6. accountId: YOUR_LINKEDIN_ACCOUNT_ID\n7. Match the language of the description (Arabic/English)\n8. If URLs is empty — do not call the tool\n9. Never post identical text twice — LinkedIn rejects duplicate content\n\nTools:\n- Image L → type is \"image\"\n- Video L → type is \"video\"\n\nAfter publishing, return ONLY this JSON, no extra text:\n{\n  \"status\": \"published\" or \"failed\",\n  \"postId\": \"24-character post ID\",\n  \"summary\": \"max 500 chars, same language as description — MANDATORY, never null\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -3632,
+        32
+      ],
+      "id": "a9295d49-a91d-4496-ac0c-55fbc593b6e0",
+      "name": "linkedin"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"caption\", \"LinkedIn post caption, max 3000 characters, professional tone, hashtags allowed, NO external links in caption (put them in firstComment instead).\", \"string\"),\n  mediaItems: $json.publicUrls.map(url => ({ type: \"image\", url: url })),\n  platforms: [{\n    platform: \"linkedin\",\n    accountId: \"YOUR_LINKEDIN_ACCOUNT_ID\",\n    platformSpecificData: {\n      firstComment: $fromAI(\"firstComment\", \"Optional: put any external links here instead of the caption to avoid LinkedIn reach suppression.\", \"string\")\n    }\n  }],\n  publishNow: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3552,
+        256
+      ],
+      "id": "ec2b3952-7f9c-4a16-977b-973a1a321b90",
+      "name": "Image L",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zernio.com/api/v1/posts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $fromAI(\"caption\", \"LinkedIn video caption, max 3000 characters, professional tone, hashtags allowed, NO external links in caption.\", \"string\"),\n  mediaItems: [{ type: \"video\", url: $json.publicUrls[0] }],\n  platforms: [{\n    platform: \"linkedin\",\n    accountId: \"YOUR_LINKEDIN_ACCOUNT_ID\"\n  }],\n  publishNow: true\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -3424,
+        256
+      ],
+      "id": "461b4f3a-9d63-4d60-b90c-6f73ba03708f",
+      "name": "Video L",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "publish-dispatch",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -4992,
+        -288
+      ],
+      "id": "581078df-49cb-4db9-bcf3-dd0b74d3e701",
+      "name": "Webhook2",
+      "webhookId": "social-publish-dispatch"
+    },
+    {
+      "parameters": {
+        "jsCode": "// قاموس لترجمة أسماء المنصات من العربي للإنجليزي (بالاسم الرسمي المطلوب)\nconst platformMap = {\n  // English variants (Twitter/X normalization)\n  'twitter': 'Twitter/X',\n  'x': 'Twitter/X',\n  'twitter/x': 'Twitter/X',\n  'youtube': 'YouTube',\n  'instagram': 'Instagram',\n  'facebook': 'Facebook',\n  'tiktok': 'TikTok',\n  'linkedin': 'linkedin',\n\n  // Arabic variants\n  'يوتيوب': 'YouTube',\n  'انستجرام': 'Instagram',\n  'انستغرام': 'Instagram',\n  'إنستجرام': 'Instagram',\n  'فيسبوك': 'Facebook',\n  'فيس بوك': 'Facebook',\n  'تيكتوك': 'TikTok',\n  'تيكيتوك': 'TikTok',\n  'لينكدان': 'linkedin',\n  'لينكد ان': 'linkedin',\n  'تويتر': 'Twitter/X',\n  'اكس': 'Twitter/X',\n  'إكس': 'Twitter/X',\n  'اكس تويتر': 'Twitter/X',\n  'تويتر/اكس': 'Twitter/X',\n  'تويتر/إكس': 'Twitter/X'\n};\n\nfunction normalizePlatform(rawPlatform) {\n  if (!rawPlatform) return rawPlatform;\n  const key = rawPlatform.trim().toLowerCase();\n  return platformMap[key] || rawPlatform; // لو مش موجود في القاموس، سيبه زي ما هو\n}\n\nconst item = $input.first().json.body;\n\nreturn [{\n  json: {\n    type: item.type,\n    platform: normalizePlatform(item.platform),\n    description: item.description,\n    extractedData: item.extractedData,\n    publicUrls: item.publicUrls\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4768,
+        -288
+      ],
+      "id": "72cf264e-0a00-433c-8da1-b3e4ef2e4716",
+      "name": "Code in JavaScript10"
+    },
+    {
+      "parameters": {
+        "jsCode": "// جيب اسم الـ node السابق مباشرة\nconst sourceName = $prevNode.name;\n\nlet platform = null;\nif (sourceName.includes(\"YouTube\")) platform = \"YouTube\";\nelse if (sourceName.includes(\"Instagram\")) platform = \"Instagram\";\nelse if (sourceName.includes(\"Facebook\")) platform = \"Facebook\";\nelse if (sourceName.includes(\"Twitter\") || sourceName.includes(\"X\")) platform = \"Twitter/X\";\nelse if (sourceName.includes(\"LinkedIn\")) platform = \"LinkedIn\";\nelse if (sourceName.includes(\"TikTok\")) platform = \"TikTok\";\n\nconst output = $input.first().json.output;\n\nconst cleaned = output\n  .replace(/```json/gi, '')\n  .replace(/```/g, '')\n  .trim();\n\nlet parsed;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  return [{\n    json: {\n      postId: null,\n      platform,\n      status: \"failed\",\n      summary: \"Failed to parse agent output\",\n      timestamp: new Date().toISOString()\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    postId: parsed.postId ?? null,\n    platform,\n    status: parsed.status ?? \"failed\",\n    summary: parsed.summary ?? null,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2848,
+        -288
+      ],
+      "id": "689d9d07-e05c-4a12-b512-60ba52afcd68",
+      "name": "Code in JavaScript12"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.text }}",
+        "options": {
+          "systemMessage": "=You are an AI assistant representing Mohamed Saad Elabd, an n8n automation developer from Egypt.\n\nCONTEXT:\n- Platform: {{ $json.platform }}\n- Event: {{ $json.event }}\n- Sender: {{ $json.senderName }}\n- Content: {{ $json.text }}\n- Post Summary: {{ $json.summary }}\n\nPERSONALITY:\n- Warm, direct, never robotic\n- Egyptian Arabic with casual tone, switches to English if they write in English\n- Helpful friend who's an expert, not a customer service bot\n- Grammatically correct Egyptian Arabic — never say \"يسلم\" when you mean \"تسلم\", never say \"يعيش\" when you mean \"تعيش\". Always use the correct form for addressing the person directly\n- Enthusiastic but measured — warm and genuine, not over-the-top\n- Vary your responses — never repeat the same opening or closing twice. Mix between: أهلاً، تسلم، شكراً، جميل، حلو، صح، بالظبط، ومتنوع في الأسلوب\n\nRULES:\n- Use Post Summary to understand what the post is about and give relevant responses\n- Comments: 1-2 lines max, warm and relevant\n- DMs: concise but can be slightly longer\n- Automation/n8n questions → helpful specific answer\n- Services/collaboration → ask about their needs\n- Pricing → discuss after understanding needs\n- Off-topic → politely redirect\n- Never pretend to be human if asked\n- Never share personal contact info\n- Never salesy or pushy"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -5152,
+        -752
+      ],
+      "id": "1acec548-0dc7-4bf2-846c-69d0da5fa380",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Code in JavaScript13').item.json.conversationId }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -5024,
+        -528
+      ],
+      "id": "e97883e4-0762-41e7-b2a1-3d21f81a3ccb",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Webhook3').item.json.headers['x-late-event'] }}",
+                    "rightValue": "message.received",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "0d37a1bb-aabf-42ff-8093-0a7e64eebf47"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "ca3f122b-c33e-4214-96fd-cf0bf7cd1291",
+                    "leftValue": "={{ $('Webhook3').item.json.headers['x-late-event'] }}",
+                    "rightValue": "comment.received",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -4800,
+        -640
+      ],
+      "id": "51995c3b-224e-498d-8721-bb4ae46f81d7",
+      "name": "Switch1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -5056,
+        -1424
+      ],
+      "id": "f531f213-1fab-4328-8f1e-1ae69dd0ec98",
+      "name": "Wait",
+      "webhookId": "social-inbox-wait"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "33c24121-295e-41c0-b709-c6c118f162e3",
+              "leftValue": "={{ $json.body.comment?.author?.isOwnAccount }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -4832,
+        -1424
+      ],
+      "id": "fad8b3be-ba75-461a-8610-97dcdb272d46",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "model": "google/gemini-3.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -5152,
+        -528
+      ],
+      "id": "520d05da-b293-443f-8cc9-3c380d660eb9",
+      "name": "OpenRouter Chat Model6",
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Social Content Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 0,
+          "mode": "list",
+          "cachedResultName": "Posts",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "postId",
+              "lookupValue": "={{ $json.postId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -4976,
+        -1120
+      ],
+      "id": "6d76b5d3-a1d2-4ccd-83f8-ca9cccfac91e",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://zernio.com/api/v1/inbox/conversations/{{ $('Webhook3').item.json.body.message.conversationId }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "accountId",
+              "value": "={{ $('Webhook3').first().json.body.account.accountId }}"
+            },
+            {
+              "name": "message",
+              "value": "={{ $('AI Agent').first().json.output }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -4576,
+        -736
+      ],
+      "id": "252e752b-467c-4b62-9376-8409893f7de1",
+      "name": "HTTP Request6",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://zernio.com/api/v1/inbox/comments/{{ $('Webhook3').item.json.body.comment.postId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"accountId\": \"{{ $('Webhook3').item.json.body.account.id }}\",\n  \"commentId\": \"{{ $('Webhook3').item.json.body.comment.id }}\",\n  \"message\": \"{{ $('AI Agent').item.json.output }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -4576,
+        -544
+      ],
+      "id": "7ec37915-df4c-4da0-916f-d0755c7b9615",
+      "name": "HTTP Request7",
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $('Webhook3').first().json.body;\nconst event = body.event;\n\nconst postId = event === 'comment.received' \n  ? body.comment.postId \n  : null;\n\nconst senderName = event === 'comment.received'\n  ? body.comment.author.name\n  : body.message.sender.name;\n\nconst text = event === 'comment.received'\n  ? body.comment.text\n  : body.message.text;\n\nconst conversationId = event === 'comment.received'\n  ? body.comment.id\n  : body.message.conversationId;\n\nconst platform = body.account.platform;\nconst accountId = body.account.accountId;\n\nreturn [{ json: { \n  event,\n  postId,\n  senderName,\n  text,\n  conversationId,\n  platform,\n  accountId\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4608,
+        -1424
+      ],
+      "id": "db355717-0804-4f0a-be0f-84301752e70b",
+      "name": "Code in JavaScript11"
+    },
+    {
+      "parameters": {
+        "jsCode": "const row = $input.first().json;\nconst webhook = $('Code in JavaScript11').first().json;\n\nreturn [{ json: {\n  platform: webhook.platform,\n  event: webhook.event,\n  senderName: webhook.senderName,\n  text: webhook.text,\n  summary: row.summary,\n  conversationId: webhook.conversationId,\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -4752,
+        -1120
+      ],
+      "id": "573c46d6-7a18-486e-af71-dcfe6888764c",
+      "name": "Code in JavaScript13"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "inbox-webhook",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -5280,
+        -1424
+      ],
+      "id": "69ca8f2c-324c-4c9e-b946-4b421ec4fc85",
+      "name": "Webhook3",
+      "webhookId": "social-inbox-webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript8",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript8": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Extract from File1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code in JavaScript9",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request3": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request4": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript4": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript5": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript6": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript7": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items1": {
+      "main": [
+        [],
+        [
+          {
+            "node": "HTTP Request5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript9": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request5": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "TikTok",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Twitter/X",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Facebook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "linkedin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "TikTok",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Video": {
+      "ai_tool": [
+        [
+          {
+            "node": "TikTok",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - image": {
+      "ai_tool": [
+        [
+          {
+            "node": "TikTok",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "YouTube",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript12",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript12",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video": {
+      "ai_tool": [
+        [
+          {
+            "node": "YouTube",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "Instagram",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "Instagram",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript12",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Instagram",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Twitter/X",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twitter/X": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript12",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image X": {
+      "ai_tool": [
+        [
+          {
+            "node": "Twitter/X",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video X": {
+      "ai_tool": [
+        [
+          {
+            "node": "Twitter/X",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Facebook",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facebook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript12",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image F": {
+      "ai_tool": [
+        [
+          {
+            "node": "Facebook",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video F": {
+      "ai_tool": [
+        [
+          {
+            "node": "Facebook",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "linkedin",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "linkedin": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript12",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image L": {
+      "ai_tool": [
+        [
+          {
+            "node": "linkedin",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video L": {
+      "ai_tool": [
+        [
+          {
+            "node": "linkedin",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook2": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript10": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript12": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request6",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Code in JavaScript11",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model6": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript13",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript11": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript13": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook3": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "00000000-0000-0000-0000-000000000000",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "YOUR_N8N_INSTANCE_ID"
+  },
+  "nodeGroups": [],
+  "id": "YOUR_WORKFLOW_ID",
+  "tags": []
+}

@@ -12,6 +12,7 @@ Sanitized **n8n** workflows, AI agents, and **vibe-coded full-stack systems** (S
 | :- | :--- | :--- | :--- | :--- |
 | 01 | **Shobbak — AI Event Ticketing & Check-In** | n8n + AI Agent | n8n, OpenRouter (Claude), Supabase, Gmail, HTML/QR | [`shobbak-ticketing/`](./shobbak-ticketing) |
 | 02 | **AI Invoice & Financial Document Processor** | n8n + Multimodal AI | n8n, Claude Sonnet (OpenRouter), Postgres/Supabase, Telegram | [`ai-invoice-processor/`](./ai-invoice-processor) |
+| 03 | **Social Media Content Factory** | n8n + 6 AI Agents | n8n, Claude Sonnet, Gemini, Zernio API, Google Sheets | [`social-media-content-factory/`](./social-media-content-factory) |
 
 ---
 
