@@ -60,7 +60,5 @@ flowchart TD
 
 ---
 
-## الملفات والإعداد (Files & Setup)
-- [`workflow.sanitized.json`](./workflow.sanitized.json) — ملف الـ Workflow المنضف (`64` Node).
-
-**المتطلبات قبل التشغيل:** استبدال `YOUR_N8N_DOMAIN`، `YOUR_GOOGLE_SHEET_ID`، ومعرّفات حسابات `Zernio` و`OpenRouter` و`Google Sheets`.
+## الملفات (Files)
+- [`workflow.sanitized.json`](./workflow.sanitized.json) — ملف الـ Blueprint المنضف (`64` Node).

@@ -57,7 +57,5 @@ flowchart TD
 
 ---
 
-## الملفات والإعداد (Files & Setup)
-- [`workflow.sanitized.json`](./workflow.sanitized.json) — ملف الـ Workflow المنضف (`36` Node).
-
-**المتطلبات قبل التشغيل:** استبدال `YOUR_PROJECT_REF.supabase.co`، `YOUR_N8N_DOMAIN`، ومعرّفات الـ Credentials (`Gmail`, `Supabase`, `OpenRouter`).
+## الملفات (Files)
+- [`workflow.sanitized.json`](./workflow.sanitized.json) — ملف الـ Blueprint المنضف (`36` Node).

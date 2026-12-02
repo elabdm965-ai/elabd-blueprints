@@ -56,8 +56,6 @@ flowchart TD
 
 ---
 
-## الملفات والإعداد (Files & Setup)
+## الملفات (Files)
 - [`schema.sql`](./schema.sql) — جدول `kx_reservations_q47` + دالتا `format_time_arabic_x92` و`rz_process_reservation_x92`.
-- [`workflow.sanitized.json`](./workflow.sanitized.json) — ملف الـ Workflow المنضف (`22` Node).
-
-**المتطلبات قبل التشغيل:** تنفيذ [`schema.sql`](./schema.sql) في Supabase، ثم استبدال معرّفات `Twilio`، `Supabase`، `OpenRouter`، `Postgres`، `Telegram`، و`Google Sheets`.
+- [`workflow.sanitized.json`](./workflow.sanitized.json) — ملف الـ Blueprint المنضف (`22` Node).

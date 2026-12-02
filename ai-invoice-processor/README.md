@@ -57,8 +57,6 @@ flowchart LR
 
 ---
 
-## الملفات والإعداد (Files & Setup)
-- [`workflow.sanitized.json`](./workflow.sanitized.json) — ملف الـ Workflow المنضف (`12` Node).
+## الملفات (Files)
+- [`workflow.sanitized.json`](./workflow.sanitized.json) — ملف الـ Blueprint المنضف (`12` Node).
 - [`schema.sql`](./schema.sql) — سيكوال إنشاء جدول `public.invoices` والقيود والفهارس بدون أي بيانات.
-
-**المتطلبات قبل التشغيل:** تنفيذ [`schema.sql`](./schema.sql) في Supabase، ثم استبدال `YOUR_COMPANY_NAME` ومعرّفات `OpenRouter` و`Postgres` و`Telegram`.

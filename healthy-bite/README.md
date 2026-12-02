@@ -66,8 +66,6 @@ flowchart TD
 
 ---
 
-## الملفات والإعداد (Files & Setup)
+## الملفات (Files)
 - [`dual-ai-agent.sanitized.json`](./dual-ai-agent.sanitized.json) — فلو وكيل الموقع + وكيل السوشيال (`36` Node).
 - [`comment-to-dm.sanitized.json`](./comment-to-dm.sanitized.json) — فلو Comment-to-DM ومزامنة الذاكرة (`13` Node).
-
-**المتطلبات قبل التشغيل:** استبدال معرّفات `Postgres`، `OpenRouter`، `Zernio`، `Telegram`، أرقام التواصل والدفع، ومعرّفات الحسابات.
