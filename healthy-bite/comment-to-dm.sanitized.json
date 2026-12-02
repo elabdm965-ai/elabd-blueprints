@@ -1,0 +1,585 @@
+{
+  "name": "Healthy Bite - Comment-to-DM & AI Memory Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "comment-to-dm",
+        "options": {}
+      },
+      "id": "ee33219e-c9b2-4e4a-9c1f-b9e7e8a3de45",
+      "name": "Zernio Comment Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -1072,
+        -512
+      ],
+      "webhookId": "healthy-bite-comment-to-dm"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "event-type",
+              "name": "event",
+              "value": "={{ String($json.body?.event || $json.event || \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "platform-name",
+              "name": "platform",
+              "value": "={{ String($json.body?.platform || $json.body?.comment?.platform || $json.body?.account?.platform || \"\").toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "account-id",
+              "name": "accountId",
+              "value": "={{ String($json.body?.accountId || $json.body?.account?.accountId || $json.body?.account?._id || $json.body?.account?.id || \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "post-id",
+              "name": "postId",
+              "value": "={{ String($json.body?.comment?.postId || $json.body?.comment?.platformPostId || $json.body?.postId || \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "platform-post-id",
+              "name": "platformPostId",
+              "value": "={{ String($json.body?.comment?.platformPostId || $json.body?.comment?.postId || $json.body?.postId || \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "comment-id",
+              "name": "commentId",
+              "value": "={{ String($json.body?.comment?.id || $json.body?.comment?.commentId || $json.body?.commentId || \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "author-id",
+              "name": "authorId",
+              "value": "={{ String($json.body?.comment?.author?.id || $json.body?.comment?.from?.id || $json.body?.comment?.sender?.id || \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "author-name",
+              "name": "authorName",
+              "value": "={{ String($json.body?.comment?.author?.name || $json.body?.comment?.from?.name || $json.body?.comment?.author?.username || \"\") }}",
+              "type": "string"
+            },
+            {
+              "id": "author-username",
+              "name": "authorUsername",
+              "value": "={{ String($json.body?.comment?.author?.username || $json.body?.comment?.from?.username || \"\").toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "comment-text",
+              "name": "commentText",
+              "value": "={{ String($json.body?.comment?.text || $json.body?.comment?.message || \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "is-allowed-account",
+              "name": "isAllowedAccount",
+              "value": "={{ [\"YOUR_ACCOUNT_ID_1\", \"YOUR_ACCOUNT_ID_2\"].includes(String($json.body?.accountId || $json.body?.account?.accountId || $json.body?.account?._id || $json.body?.account?.id || \"\")) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "is-own-comment",
+              "name": "isOwnComment",
+              "value": "={{ (() => { const b = $json.body || $json; const c = b.comment || b; const a = c.author || c.from || c.sender || {}; const aid = String(a.id || a.authorId || \"\"); const uname = String(a.username || \"\").toLowerCase(); const ownIds = [\"YOUR_ACCOUNT_ID_1\", \"YOUR_ACCOUNT_ID_2\", \"YOUR_PAGE_ID_1\", \"YOUR_PAGE_ID_2\"]; const ownUsers = [\"healthybite010\", \"healthy bite\"]; return a.isOwnAccount === true || ownIds.includes(aid) || ownUsers.includes(uname); })() }}",
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "39367cd7-2d02-450c-84bd-2a3c8de1361f",
+      "name": "Normalize Comment Event",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -848,
+        -512
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-event",
+              "leftValue": "={{ $json.event }}",
+              "rightValue": "comment.received",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-allowed-account",
+              "leftValue": "={{ $json.isAllowedAccount }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-not-self",
+              "leftValue": "={{ $json.isOwnComment }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-has-post",
+              "leftValue": "={{ $json.postId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-has-comment",
+              "leftValue": "={{ $json.commentId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a713abdf-3595-44f3-9ea3-801dcc633d84",
+      "name": "Filter Self & Allowed Accounts",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -624,
+        -512
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://zernio.com/api/v1/inbox/comments/{{ $json.postId }}/{{ $json.commentId }}/private-reply",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=dm-{{ $json.commentId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ accountId: $json.accountId, message: \"أهلاً بحضرتك في Healthy Bite 🌿\\n\\nعندنا النهارده عرض الغداء الشغال عليه الكامبين 🔥\\nباقة الغداء الأسبوعية (6 وجبات: 4 دجاج + 1 لحم مفروم + 1 سمك) بـ 1150 ج بدل 1600 ج، وتقدر تبدّل أي وجبة من نفس الفئة حسب منيو الأسبوع!\\n\\nتحب تستفيد من عرض الغداء ونظبطهولك؟\\nوعشان تشوف عروض أسبوعية أكتر، ده المنيو 👇\\nhttps://healthy-bite.pages.dev/subscriptions\" }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "72cba63d-8382-443f-86b8-da2a0a76d922",
+      "name": "Send Private Reply DM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -400,
+        -608
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://zernio.com/api/v1/inbox/comments/{{ $(\"Normalize Comment Event\").first().json.postId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=reply-{{ $(\"Normalize Comment Event\").first().json.commentId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ accountId: $(\"Normalize Comment Event\").first().json.accountId, commentId: $(\"Normalize Comment Event\").first().json.commentId, message: \"تم الرد عليك في الرسائل الخاصة (الـ DM) 👍✨ لو ما ظهرتش الرسالة، شيك على طلبات المراسلة.\\nوده رابط المنيو 👇\\nhttps://healthy-bite.pages.dev\" }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "e8176ce0-95b0-4cf6-8aad-466454b2994c",
+      "name": "Reply Public Comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -176,
+        -704
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "2864bf0c-fb01-47a5-bc2e-2e4a06df9b6d",
+      "name": "Ignore Self or Other Accounts",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        -416
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e17fc75f-9312-45e0-ae36-76bdf2acf4f4",
+      "name": "Log Skipped or Duplicate Comment",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -176,
+        -512
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://zernio.com/api/v1/inbox/comments/{{ $('Normalize Comment Event').first().json.postId }}/{{ $('Normalize Comment Event').first().json.commentId }}/like",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ accountId: $('Normalize Comment Event').first().json.accountId }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "4db87fc5-f271-4c87-b6c8-c130cbab145e",
+      "name": "Like Comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        48,
+        -704
+      ],
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://zernio.com/api/v1/inbox/comments?accountId={{ $(\"Normalize Comment Event\").first().json.accountId }}&limit=25&view=full",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "5c1210d1-a940-45c4-bc5b-d52830bf99ed",
+      "name": "Fetch Post Context",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        336,
+        -576
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "=https://zernio.com/api/v1/inbox/conversations?accountId={{ $(\"Normalize Comment Event\").first().json.accountId }}&limit=25",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "lateApi",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "3870bb2b-8030-4df9-ab89-5da364855b1a",
+      "name": "Find DM Conversation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        560,
+        -576
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "lateApi": {
+          "id": "YOUR_ZERNIO_CREDENTIAL_ID",
+          "name": "Zernio account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ev = $('Normalize Comment Event').first().json;\nconst dmRes = $('Send Private Reply DM').first().json || {};\nconst replyRes = $('Reply Public Comment').first().json || {};\nconst postsRes = $('Fetch Post Context').first().json || {};\nconst convsRes = $('Find DM Conversation').first().json || {};\n\nconst publicReplyText = 'تم الرد عليك في الرسائل الخاصة (الـ DM) 👍✨ لو ما ظهرتش الرسالة، شيك على طلبات المراسلة.\\nوده رابط المنيو 👇\\nhttps://healthy-bite.pages.dev';\nconst dmSentText = 'أهلاً بحضرتك في Healthy Bite 🌿 عندنا النهارده عرض الغداء الشغال عليه الكامبين 🔥 باقة الغداء الأسبوعية (6 وجبات: 4 دجاج + 1 لحم مفروم + 1 سمك) بـ 1150 ج بدل 1600 ج، وتقدر تبدّل أي وجبة من نفس الفئة حسب منيو الأسبوع! تحب تستفيد من عرض الغداء ونظبطهولك؟ وعشان تشوف عروض أسبوعية أكتر، ده المنيو 👇 https://healthy-bite.pages.dev/subscriptions';\n\nconst posts = Array.isArray(postsRes.data) ? postsRes.data : [];\nconst matchedPost = posts.find(p => {\n  const pid = String(p.id || '');\n  return pid === ev.postId ||\n    pid === ev.platformPostId ||\n    (ev.platformPostId && pid.endsWith('_' + ev.platformPostId)) ||\n    (ev.postId && String(p.permalink || '').includes(ev.postId));\n}) || null;\n\nconst rawContent = String(matchedPost?.content || '').replace(/\\s+/g, ' ').trim();\nconst postSnippet = rawContent ? (rawContent.length > 260 ? rawContent.slice(0, 260) + '...' : rawContent) : ('منشور على ' + ev.platform);\nconst postUrl = String(matchedPost?.permalink || '');\n\nconst convs = Array.isArray(convsRes.data) ? convsRes.data : [];\nconst matchedConv = convs.find(c =>\n  String(c.participantId || '') === ev.authorId ||\n  (ev.authorUsername && String(c.participantUsername || '').toLowerCase() === ev.authorUsername)\n) || null;\nconst chatId = String(dmRes.conversationId || matchedConv?.id || ev.authorId || '').trim();\nif (!chatId) return [];\n\nconst replyStatus = (replyRes.error || Number(replyRes.statusCode || 200) >= 400) ? 'لم يُنشر الرد العام بعد' : publicReplyText;\nconst bufferContext = [\n  '[سياق تفاعل العميل من التعليقات قبل الـ DM]',\n  'المنصة: ' + ev.platform + (postUrl ? ' | رابط البوست: ' + postUrl : ''),\n  'نبذة عن البوست: ' + postSnippet,\n  'تعليق العميل (' + (ev.authorName || ev.authorUsername || 'مستخدم') + '): ' + (ev.commentText || '(تعليق)'),\n  'الرد العام الذي كتبناه على تعليقه: ' + replyStatus,\n  'الرسالة التلقائية التي أرسلناها له في الـ DM: ' + dmSentText\n].join('\\n');\n\nconst memoryHumanText = [\n  '[سياق البوست والتعليق - ' + ev.platform + ']',\n  postUrl ? ('رابط البوست: ' + postUrl) : ('رقم البوست: ' + ev.postId),\n  'نبذة عن محتوى البوست: ' + postSnippet,\n  'تعليق العميل: ' + (ev.commentText || '(تعليق)')\n].join('\\n');\n\nconst memoryAiText = [\n  'تم تنفيذ تسلسل التفاعل التلقائي مع العميل بعد تعليقه:',\n  '1) الرد العام على التعليق: ' + replyStatus,\n  '2) الرسالة الخاصة (DM) المرسلة للعميل: ' + dmSentText\n].join('\\n');\n\nreturn [{\n  json: {\n    chat_id: chatId,\n    comment_id: ev.commentId,\n    buffer_message_id: 'ctx_' + ev.commentId,\n    source: ev.platform,\n    name: ev.authorName || ev.authorUsername || '',\n    account_id: ev.accountId,\n    buffer_context: bufferContext,\n    memory_human_text: memoryHumanText,\n    memory_ai_text: memoryAiText\n  }\n}];"
+      },
+      "id": "7dd53d27-38fd-48b9-8b74-5e624658e6c5",
+      "name": "Build AI Memory Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        -576
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.social_chat_buffer (chat_id, message, message_id, source, name, phone, account_id) SELECT $1, $2, $3, $4, $5, $6, $7 WHERE NOT EXISTS (SELECT 1 FROM public.social_chat_buffer WHERE message_id = $3) RETURNING id, chat_id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.chat_id, $json.buffer_context, $json.buffer_message_id, $json.source, $json.name, \"\", $json.account_id ] }}"
+        }
+      },
+      "id": "8617bcba-a09e-44a4-8acd-5e46bc3be0f3",
+      "name": "Save Context to Chat Buffer",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1008,
+        -576
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.social_chat_histories (session_id, message) SELECT v.session_id, v.msg FROM (VALUES ($1::varchar, jsonb_build_object('type', 'human', 'content', $2::text, 'additional_kwargs', jsonb_build_object('source_comment_id', $4::text, 'kind', 'comment_post_context'), 'response_metadata', '{}'::jsonb)), ($1::varchar, jsonb_build_object('type', 'ai', 'content', $3::text, 'tool_calls', '[]'::jsonb, 'additional_kwargs', jsonb_build_object('source_comment_id', $4::text, 'kind', 'auto_comment_dm_sequence'), 'response_metadata', '{}'::jsonb, 'invalid_tool_calls', '[]'::jsonb))) AS v(session_id, msg) WHERE NOT EXISTS (SELECT 1 FROM public.social_chat_histories WHERE session_id = $1::varchar AND message->'additional_kwargs'->>'source_comment_id' = $4::text) RETURNING id, session_id;",
+        "options": {
+          "queryReplacement": "={{ [ $(\"Build AI Memory Context\").first().json.chat_id, $(\"Build AI Memory Context\").first().json.memory_human_text, $(\"Build AI Memory Context\").first().json.memory_ai_text, $(\"Build AI Memory Context\").first().json.comment_id ] }}"
+        }
+      },
+      "id": "e5cdf3f6-820d-4957-a160-351fe4baafdc",
+      "name": "Save Context to AI Memory",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1232,
+        -576
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Zernio Comment Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Comment Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Comment Event": {
+      "main": [
+        [
+          {
+            "node": "Filter Self & Allowed Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Self & Allowed Accounts": {
+      "main": [
+        [
+          {
+            "node": "Send Private Reply DM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore Self or Other Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Private Reply DM": {
+      "main": [
+        [
+          {
+            "node": "Reply Public Comment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Skipped or Duplicate Comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Public Comment": {
+      "main": [
+        [
+          {
+            "node": "Like Comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Like Comment": {
+      "main": [
+        [
+          {
+            "node": "Fetch Post Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Post Context": {
+      "main": [
+        [
+          {
+            "node": "Find DM Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find DM Conversation": {
+      "main": [
+        [
+          {
+            "node": "Build AI Memory Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Memory Context": {
+      "main": [
+        [
+          {
+            "node": "Save Context to Chat Buffer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Context to Chat Buffer": {
+      "main": [
+        [
+          {
+            "node": "Save Context to AI Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "nodeGroups": [
+    {
+      "id": "18c4e645-fd70-4456-8282-9470deff5054",
+      "name": "Post & DM Context Sync",
+      "nodeIds": [
+        "5c1210d1-a940-45c4-bc5b-d52830bf99ed",
+        "3870bb2b-8030-4df9-ab89-5da364855b1a",
+        "7dd53d27-38fd-48b9-8b74-5e624658e6c5",
+        "8617bcba-a09e-44a4-8acd-5e46bc3be0f3",
+        "e5cdf3f6-820d-4957-a160-351fe4baafdc"
+      ],
+      "description": "Fetches post summary and conversation ID, then saves post + comment + DM sequence to chat_buffer and n8n_chat_histories."
+    }
+  ],
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "YOUR_N8N_INSTANCE_ID"
+  }
+}
