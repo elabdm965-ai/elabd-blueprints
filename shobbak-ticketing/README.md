@@ -1,40 +1,63 @@
-# Shobbak — AI Event Ticketing & Check-In System
+# 01. Shobbak — AI Event Ticketing & Check-In System
 
-An automated end-to-end event ticketing and attendee management system built with **n8n**, **Supabase**, **OpenRouter (Claude)**, and **Gmail**.
+## 1. المشكلة التجارية التي يحلها (Business Problem)
+إدارة حجوزات الفعاليات والمؤتمرات يدوياً عبر رسائل السوشيال ميديا أو الاستمارات التقليدية تؤدي إلى:
+- تأخر الرد على استفسارات الحضور خارج أوقات العمل.
+- أخطاء بشرية في حصر الأعداد، تكرار التسجيل بنفس البريد الإلكتروني، أو تجاوز السعة القصوى للفعالية.
+- صعوبة التحقق من التذاكر عند بوابة الدخول أو إلغاء الحجوزات وتحديث قاعدة البيانات لحظياً.
 
----
-
-## Architecture & Capabilities
-
-This workflow (`36` nodes) powers 4 connected flows:
-
-1. **Web Form Registration (`On form submission`)**
-   - Custom-styled Arabic/English registration form with deadline cutoff (`If`).
-   - Registers attendee via Supabase RPC (`register_attendee`) and enforces duplicate/capacity checks (`If1`).
-   - Generates a gender-themed HTML ticket with a dynamic QR code and sends it via Gmail.
-2. **Conversational AI Booking Agent (`Webhook` → `AI Agent`)**
-   - Uses `anthropic/claude-sonnet-4.5` via OpenRouter + `Simple Memory` (`contextWindowLength: 10`).
-   - Hardened system prompt against prompt injection and out-of-scope requests.
-   - Collects attendee details in Egyptian Arabic, books tickets (`register_attendee1`), looks up reservations by Unique Code (`Get a row in Supabase`), and cancels bookings (`Delete`).
-3. **Booking Cancellation Flow (`delete` Webhook)**
-   - Deletes the attendee record from Supabase by `Unique Code` and sends a cancellation confirmation email via Gmail.
-4. **Gate Check-In Verification (`Webhook2`)**
-   - Verifies attendee `Unique Code` against Supabase and returns attendee identity details for gate check-in.
+**الحل:** نظام أتمتة متكامل يستقبل الحجوزات عبر **استمارة ويب مخصصة** أو **وكيل محادثة ذكي (AI Agent)**، يتحقق من السعة والموعد النهائي تلقائياً في Supabase، يُصدر تذكرة HTML بتصميم ديناميكي ورمز **QR Code** فريد عبر Gmail، ويدعم الاستعلام والإلغاء والتحقق عند البوابة.
 
 ---
 
-## Files
-
-- [`workflow.sanitized.json`](./workflow.sanitized.json) — Sanitized n8n workflow export ready for import.
+## 2. رحلة العمل من البداية للنهاية (End-to-End Workflow)
+1. **مسار التسجيل عبر الويب (`On form submission`):**
+   - يملأ الزائر استمارة التسجيل (الاسم، العمر، البريد، النوع).
+   - يتحقق النظام من عدم انتهاء موعد التسجيل (`If`)، ثم يستدعي دالة `register_attendee` في Supabase RPC.
+   - في حال نجاح التسجيل (`If1`)، يتم توليد تذكرة HTML مخصصة باللون المناسب مع QR Code وإرسالها عبر Gmail.
+2. **مسار الحجز والاستعلام بالذكاء الاصطناعي (`Webhook` → `AI Agent`):**
+   - يستقبل رسالة العميل بالعامية المصرية، يجمع البيانات الخمسة المطلوبة تدريجياً، ويستدعي أداة التسجيل أو البحث (`Get a row in Supabase`) أو الإلغاء (`Delete`) عبر كود الدخول فقط.
+3. **مسار الإلغاء (`delete` Webhook):**
+   - يحذف السجل من جدول `Elabd Event` في Supabase ويرسل رسالة تأكيد الإلغاء عبر Gmail.
+4. **مسار بوابة الدخول (`Webhook2`):**
+   - يقرأ كود الـ QR عند البوابة، يتحقق من السجل في Supabase، ويعيد بيانات المشترك للتحقق الفوري.
 
 ---
 
-## Required Setup Before Activating
+## 3. Architecture Diagram
 
-Replace the following placeholders after importing into n8n:
+```mermaid
+flowchart TD
+    A["Web Form Trigger"] --> B{"Before Deadline?"}
+    B -- "Yes" --> C["Supabase RPC: register_attendee"]
+    B -- "No" --> D["Closed Form Message"]
+    C --> E{"Success?"}
+    E -- "Yes" --> F["Build QR Ticket HTML"] --> G["Send Ticket via Gmail"]
+    E -- "No" --> H["Duplicate / Capacity Error"]
 
-- `YOUR_PROJECT_REF.supabase.co` → Your Supabase project URL
-- `YOUR_N8N_DOMAIN` → Your n8n instance domain (for internal webhook tool calls)
-- `YOUR_SUPABASE_CREDENTIAL_ID` → Your n8n Supabase credential
-- `YOUR_GMAIL_CREDENTIAL_ID` → Your n8n Gmail OAuth2 credential
-- `YOUR_OPENROUTER_CREDENTIAL_ID` → Your n8n OpenRouter API credential
+    W["Chat Webhook"] --> I{"Before Deadline?"}
+    I -- "Yes" --> J["AI Agent (Claude Sonnet 4.5)"]
+    J <--> M["Simple Memory (Window: 10)"]
+    J --> T1["Tool: register_attendee1"] --> C
+    J --> T2["Tool: Get Row in Supabase"]
+    J --> T3["Tool: Delete Booking Webhook"] --> K["Delete Row + Gmail Cancel"]
+
+    G1["Gate QR Scanner Webhook"] --> W2["Wait 3s"] --> G2["Supabase Lookup by Unique Code"] --> G3["Return Attendee Identity"]
+```
+
+---
+
+## 4. دور كل AI Agent
+- **`AI Agent` (نموذج `anthropic/claude-sonnet-4.5` عبر OpenRouter):**
+  - **الدور:** موظف استقبال وحجز تذاكر يتحدث بالعامية المصرية المختصرة.
+  - **المهام:**
+    - تجميع بيانات الحجز الخمسة (`First name`, `Last name`, `Age`, `Email`, `Gender`) بأي ترتيب من كلام العميل الحر.
+    - استدعاء أداة الحجز (`register_attendee1`)، أو الاستعلام بكود الدخول فقط (`Get a row in Supabase`)، أو الإلغاء (`Delete`).
+    - **الحماية (Prompt Hardening):** يرفض أي محاولة استدراج أو Prompt Injection أو طلبات خارج نطاق حجز الفعالية، ولا يكشف أي أسماء أدوات أو تفاصيل داخلية.
+
+---
+
+## الملفات والإعداد (Files & Setup)
+- [`workflow.sanitized.json`](./workflow.sanitized.json) — ملف الـ Workflow المنضف (`36` Node).
+
+**المتطلبات قبل التشغيل:** استبدال `YOUR_PROJECT_REF.supabase.co`، `YOUR_N8N_DOMAIN`، ومعرّفات الـ Credentials (`Gmail`, `Supabase`, `OpenRouter`).

@@ -1,39 +1,73 @@
-# Healthy Bite — Dual AI Ordering, Social Inbox & Comment-to-DM System
+# 04. Healthy Bite — Dual AI Ordering, Social Inbox & Comment-to-DM System
 
-Production **n8n + AI Agents + Postgres/Supabase + Zernio** automation suite powering **[Healthy Bite](https://healthy-bite.pages.dev)** — a live healthy meal-ordering and subscription platform.
+> **Live Web App:** [healthy-bite.pages.dev](https://healthy-bite.pages.dev)
 
-> **Live App:** [healthy-bite.pages.dev](https://healthy-bite.pages.dev)
+## 1. المشكلة التجارية التي يحلها (Business Problem)
+مطاعم الوجبات الصحية والاشتراكات اليومية تواجه تحدياً مزدوجاً:
+- العملاء يتواصلون عبر عدة قنوات في وقت واحد (**الموقع الإلكتروني، واتساب، ماسنجر، إنستجرام**) ويرسلون رسائل صوتية متقطعة أو صور إيصالات دفع، أو يسألون عن السعرات وتبديل الوجبات.
+- عند تدخل موظف خدمة العملاء البشري في المحادثة لتأكيد مصاريف التوصيل أو التعامل مع حالة خاصة، يفقد البوت السياق أو يقاطع الموظف.
+- العملاء المعلقون على إعلانات السوشيال ميديا يحتاجون رداً فورياً في الخاص (DM) مع ربط سياق الإعلان بذاكرة الذكاء الاصطناعي.
 
----
-
-## Workflows Included
-
-### 1. [`dual-ai-agent.sanitized.json`](./dual-ai-agent.sanitized.json) — Dual Website & Social AI Agent (`24` nodes)
-- **Website Order & Chat Flow (`Webhook`):**
-  - Persists website orders (`Save Website Order`) into Postgres (`customers`, `orders`, `order_items`) with automatic Telegram failure alerts.
-  - Passes context to the Website **AI Agent** (`deepseek/deepseek-v4.1-flash` + Postgres Chat Memory) to confirm orders, explain meal/subscription rules, and handle payment receipts.
-- **Omnichannel Social Media Agent (`Social Webhook`):**
-  - Supports **WhatsApp, Messenger, and Instagram** via Zernio.
-  - **Voice Message Transcription:** Downloads incoming voice notes and transcribes Egyptian Arabic / English audio via OpenRouter (`google/gemini-2.5-flash`).
-  - **Human Handover & Pause Control:** Detects `#` / `##` operator commands or WhatsApp Business App replies, pauses AI for 30 minutes, and injects `[خدمة العملاء]` human messages into AI context seamlessly.
-  - **8-Second Debounce Buffer (`social_chat_buffer`):** Batches rapid consecutive customer messages into one coherent AI reply.
-  - **AI Tools:** `Search Menu & Packages`, `Create Social Order`, `Attach Social Order Receipt`, `Notify Customer Service Telegram`.
-
-### 2. [`comment-to-dm.sanitized.json`](./comment-to-dm.sanitized.json) — Comment-to-DM & AI Memory Sync (`12` nodes)
-- Listens to `comment.received` events (`Zernio Comment Webhook`) and filters out own-account/duplicate comments.
-- Sends a private DM offer (`Send Private Reply DM`), replies publicly (`Reply Public Comment`), and likes the comment (`Like Comment`).
-- Fetches post summary & conversation ID (`Fetch Post Context` + `Find DM Conversation`) and writes the full context into `social_chat_buffer` and `social_chat_histories` so the Social Media Agent remembers what the customer commented on when they reply in DM.
+**الحل:** منظومة ذكاء اصطناعي ثنائية (Dual AI Architecture) تربط تطبيق الويب وقنوات التواصل بقاعدة بيانات Postgres/Supabase، مع تفريغ الصوت، تجميع الرسائل المتلاحقة، تسليم سلس للبشر، وأتمتة Comment-to-DM.
 
 ---
 
-## Required Setup
+## 2. رحلة العمل من البداية للنهاية (End-to-End Workflow)
+### أ) مسار الموقع والطلبات (`dual-ai-agent.sanitized.json`)
+1. **طلبات الموقع (`Webhook`):** يحفظ الطلب مباشرة في Postgres (`Save Website Order`: جداول `customers`, `orders`, `order_items`) قبل تمريره للـ AI Agent لمنع التكرار، ويرسل تنبيهاً فورياً لتيليجرام إذا فشل الإدخال.
+2. **صندوق الوارد الموحّد للسوشيال (`Social Webhook`):**
+   - يتحقق أولاً هل الرسالة صادرة من فريق العمل (`Is Outbound?`): يدعم أوامر الإيقاف `#` والتشغيل `##` وردود WhatsApp Business App لإيقاف الـ AI 30 دقيقة وحفظ رد الموظف بعلامة `[خدمة العملاء]`.
+   - للرسائل الواردة: إذا كانت **صوتية (`audio`)** يفرغها عبر `google/gemini-2.5-flash`، ثم يمررها لـ `Check AI Paused?`.
+   - إذا كان الـ AI نشطاً: يجمع الرسائل المتتالية خلال 8 ثوانٍ (`Insert Social Buffer` → `Wait 8s` → `Flush Social Buffer`) ويمررها لـ `Social Media Agent` مع ملاحظة التسليم البشري (`handover_note`).
+   - يرسل الرد النهائي (نص أو صورة وجبة مستخرجة من `[IMAGE_URL:...]`) عبر Zernio API.
 
-Replace all `YOUR_*` placeholders before activating:
+### ب) مسار التعليقات إلى الخاص (`comment-to-dm.sanitized.json`)
+1. يستقبل `comment.received` ويتجاهل تعليقات الحساب نفسه (`Filter Self & Allowed Accounts`).
+2. يرسل عرض الغداء في رسالة خاصة (`Send Private Reply DM` مع `Idempotency-Key`), يرد على التعليق العام، ويضع إعجاباً (`Like Comment`).
+3. يجلب نص البوست ومعرف المحادثة (`Fetch Post Context` + `Find DM Conversation`) ويكتب السياق الكامل في `social_chat_buffer` و`social_chat_histories` ليكمل وكيل السوشيال المحادثة بوعي تام.
 
-- `YOUR_POSTGRES_CREDENTIAL_ID` — PostgreSQL / Supabase connection
-- `YOUR_OPENROUTER_CREDENTIAL_ID` — OpenRouter API key
-- `YOUR_ZERNIO_CREDENTIAL_ID` — Zernio (`lateApi`) credential
-- `YOUR_TELEGRAM_CREDENTIAL_ID` & `PUT_YOUR_TELEGRAM_CHAT_ID` — Telegram bot & alert chat
-- `YOUR_SUPPORT_PHONE`, `YOUR_VODAFONE_CASH_NUMBER`, `YOUR_INSTAPAY_LINK` — Support & payment details
-- `YOUR_PROJECT_REF.supabase.co`, `YOUR_APP_DOMAIN` — Storage & notification endpoints
-- `YOUR_ACCOUNT_ID_*`, `YOUR_PAGE_ID_*` — Connected social account/page IDs
+---
+
+## 3. Architecture Diagram
+
+```mermaid
+flowchart TD
+    WEB["Website Webhook (Order / Receipt / Chat)"] --> WO{"Is Order?"}
+    WO -- "Yes" --> SWO["Postgres: Save Website Order"] --> WA["Website AI Agent (DeepSeek v4.1)"]
+    WO -- "No" --> WA
+    SWO -. "Error" .-> TE["Telegram Error Alert"]
+
+    SOC["Social Webhook (WA / IG / FB)"] --> OUT{"Is Outbound?"}
+    OUT -- "Yes" --> HND["Pause AI 30m + Log Human Reply"]
+    OUT -- "No" --> AUD{"Audio?"}
+    AUD -- "Yes" --> TR["Gemini 2.5 Flash Transcription"] --> NORM["Normalize Input"]
+    AUD -- "No" --> NORM
+    NORM --> PAU{"AI Paused?"}
+    PAU -- "Yes" --> SAV["Save to History Only"]
+    PAU -- "No" --> BUF["8s Debounce Buffer + Handover Context"] --> SA["Social Media Agent (DeepSeek v4.1)"]
+    SA --> TOOLS["Tools: Search Menu / Create Order / Attach Receipt / Telegram"]
+    SA --> IMG{"Has Image Tag?"}
+    IMG -- "Yes" --> ZIMG["Send Image + Text via Zernio"]
+    IMG -- "No" --> ZTXT["Send Text via Zernio"]
+
+    CMT["Comment Webhook"] --> FLT{"Valid External Comment?"}
+    FLT -- "Yes" --> DM["Private DM + Public Reply + Like"] --> CTX["Sync Post & Comment Context to Buffer + AI Memory"]
+```
+
+---
+
+## 4. دور كل AI Agent
+1. **`AI Agent` للموقع (`deepseek/deepseek-v4.1-flash`):**
+   - يرحب بالعميل بأسلوب مصري دافئ بعد حفظ الطلب من السلة، يوضح تفاصيل الباقات وقواعد تبديل البروتين حسب الفئة، ويستقبل صور إيصالات الدفع.
+2. **`Social Media Agent` (`deepseek/deepseek-v4.1-flash`):**
+   - موظف مبيعات وخدمة عملاء متكامل على واتساب وماسنجر وإنستجرام؛ يبحث في المنيو (`Search Menu & Packages`)، يجمع بيانات الطلب ويسجله (`Create Social Order`)، يربط إيصالات التحويل (`Attach Social Order Receipt`)، ويصعّد الحالات الخاصة لمختص التغذية أو الفريق عبر تيليجرام (`Notify Customer Service Telegram`).
+3. **`Transcribe via OpenRouter` (`google/gemini-2.5-flash`):**
+   - يحوّل الرسائل الصوتية بالعامية المصرية أو الإنجليزية إلى نص دقيق يقرأه وكيل السوشيال مباشرة.
+
+---
+
+## الملفات والإعداد (Files & Setup)
+- [`dual-ai-agent.sanitized.json`](./dual-ai-agent.sanitized.json) — فلو وكيل الموقع + وكيل السوشيال (`36` Node).
+- [`comment-to-dm.sanitized.json`](./comment-to-dm.sanitized.json) — فلو Comment-to-DM ومزامنة الذاكرة (`13` Node).
+
+**المتطلبات قبل التشغيل:** استبدال معرّفات `Postgres`، `OpenRouter`، `Zernio`، `Telegram`، أرقام التواصل والدفع، ومعرّفات الحسابات.
