@@ -1,0 +1,500 @@
+{
+  "name": "AI Invoice & Financial Document Processor",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\nconst companyName = \"YOUR_COMPANY_NAME\";\nconst ALLOWED_MIME = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];\nconst MIN_IMAGE_BYTES = 10240;\n\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n  const binaryKeys = Object.keys(item.binary || {});\n\n  const fromAddress = item.json.from?.value?.[0]?.address || item.json.from?.text || item.json.from || '';\n  const receivedAt = item.json.date || new Date().toISOString();\n  const subject = item.json.subject || '';\n  const messageId = item.json.messageId || `msg_${Date.now()}_${i}`;\n  const emailText = item.json.textPlain || item.json.text || '';\n\n  const validAttachments = [];\n  for (const key of binaryKeys) {\n    const binaryData = item.binary[key];\n    const mime = String(binaryData.mimeType || '').toLowerCase();\n    if (!ALLOWED_MIME.includes(mime)) continue;\n    const buffer = await this.helpers.getBinaryDataBuffer(i, key);\n    if (mime.startsWith('image/') && buffer.length < MIN_IMAGE_BYTES) continue;\n    validAttachments.push({ key, binaryData, mime, buffer });\n  }\n\n  if (validAttachments.length === 0) {\n    results.push({\n      json: {\n        hasAttachment: false,\n        emailText,\n        from_email: fromAddress,\n        received_at: receivedAt,\n        subject,\n        message_id: messageId,\n        attachment_name: '',\n        company_name: companyName,\n      },\n    });\n    continue;\n  }\n\n  for (const att of validAttachments) {\n    results.push({\n      json: {\n        hasAttachment: true,\n        filename: att.binaryData.fileName || `file_${att.key}`,\n        attachment_name: att.binaryData.fileName || `file_${att.key}`,\n        mimeType: att.mime,\n        file_base64: Buffer.from(att.buffer).toString('base64'),\n        from_email: fromAddress,\n        received_at: receivedAt,\n        subject,\n        message_id: messageId,\n        company_name: companyName,\n      },\n    });\n  }\n}\n\nreturn results;"
+      },
+      "id": "7e1e1d33-36a2-406c-a4a6-d427150ba495",
+      "name": "Extract Email & Filter Attachments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        48
+      ],
+      "notes": "Splits valid PDF/image attachments (skipping <10KB signature logos) or falls back to email body text."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "has-att-0001",
+              "leftValue": "={{ $json.hasAttachment }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "841613ef-84d9-48e7-bf46-cc73b6877957",
+      "name": "Has Valid Attachment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        320,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: \"anthropic/claude-sonnet-4.6\",\n  messages: [{\n    role: \"user\",\n    content: [\n      {\n        type: \"text\",\n        text: \"استخرج بيانات المستند وأرجع JSON فقط بدون نص أو Markdown:\\n{\\n\\\"is_financial_document\\\": boolean,\\n\\\"document_type\\\": string,\\n\\\"direction\\\": string أو null,\\n\\\"vendor_name\\\": string أو null,\\n\\\"invoice_number\\\": string أو null,\\n\\\"invoice_date\\\": \\\"YYYY-MM-DD\\\" أو null,\\n\\\"total_amount\\\": number أو null,\\n\\\"tax_amount\\\": number أو null,\\n\\\"currency\\\": string أو null,\\n\\\"needs_review\\\": boolean,\\n\\\"review_reason\\\": string أو null\\n}\\nاسم شركتنا: \" + $json.company_name + \"\\nنوع المستند: is_financial_document=true فقط للمستندات المحاسبية (invoice, credit_note, debit_note, statement_of_account, receipt, quotation, other, not_financial). إذا كان المستند غير مالي: كل الحقول الأخرى null و needs_review=false.\\nالاتجاه: ابحث عن اسم شركتنا في أي مكان. إذا كانت شركتنا مستقبِلة ببيانات مختصرة -> payable. إذا كانت شركتنا مُصدِرة ببيانات كاملة -> receivable. غير واضح -> direction=null و needs_review=true.\\nvendor_name = اسم الطرف الآخر دائماً.\\nلا تخمّن أي قيمة غير واضحة -> null.\\nneeds_review=true إذا كان أي من vendor_name أو invoice_number أو total_amount أو direction = null.\"\n      },\n      {\n        type: \"file\",\n        file: {\n          filename: $json.filename,\n          file_data: \"data:\" + $json.mimeType + \";base64,\" + $json.file_base64\n        }\n      }\n    ]\n  }]\n}) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "98a3f3f4-f842-4cbf-b3a1-8c34c999410e",
+      "name": "Parse Attachment via Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        992,
+        144
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst keywords = [\n  'فاتورة', 'فاتوره', 'invoice', 'إشعار دائن', 'إشعار مدين',\n  'كشف حساب', 'المبلغ الإجمالي', 'إجمالي', 'ضريبة', 'مستحق',\n  'total', 'amount', 'tax', 'payment', 'receipt', 'إيصال'\n];\n\nreturn items.map((item) => {\n  const rawText = String(item.json.emailText || '');\n  const cleanText = rawText\n    .replace(/<[^>]*>/g, ' ')\n    .replace(/[\\r\\n\\t]+/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  const lower = cleanText.toLowerCase();\n  const likelyInvoice = keywords.some((k) => lower.includes(k)) && cleanText.length > 20;\n  return {\n    json: {\n      ...item.json,\n      likelyInvoice,\n      cleanText: cleanText.substring(0, 3000),\n    },\n  };\n});"
+      },
+      "id": "9b0b1c35-ec85-4de0-a8f1-fc3e526b9578",
+      "name": "Filter Financial Email Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "likely-inv-0001",
+              "leftValue": "={{ $json.likelyInvoice }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e7e788be-4d8e-46b0-96ae-a5c792b72eaa",
+      "name": "Likely Financial Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        768,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: \"anthropic/claude-sonnet-4.6\",\n  messages: [{\n    role: \"user\",\n    content: \"استخرج بيانات المستند التالي وأرجع JSON فقط بدون أي نص إضافي أو Markdown:\\n{\\n\\\"is_financial_document\\\": boolean,\\n\\\"document_type\\\": string,\\n\\\"direction\\\": string أو null,\\n\\\"vendor_name\\\": string أو null,\\n\\\"invoice_number\\\": string أو null,\\n\\\"invoice_date\\\": \\\"YYYY-MM-DD\\\" أو null,\\n\\\"total_amount\\\": number أو null,\\n\\\"tax_amount\\\": number أو null,\\n\\\"currency\\\": string أو null,\\n\\\"needs_review\\\": boolean,\\n\\\"review_reason\\\": string أو null\\n}\\nاسم شركتنا: \" + $json.company_name + \"\\nنوع المستند: is_financial_document=true فقط للمستندات المحاسبية (invoice, credit_note, debit_note, statement_of_account, receipt, quotation, other, not_financial).\\nالاتجاه: شركتنا مستقبِلة -> payable، شركتنا مُصدِرة -> receivable، غير واضح -> direction=null و needs_review=true.\\nنص المستند:\\n\" + $json.cleanText\n  }]\n}) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "220e9652-3cb8-448f-8b2f-e1fcf1b00af3",
+      "name": "Parse Email Text via Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        992,
+        432
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "openRouterApi": {
+          "id": "YOUR_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const response = $input.item.json;\nconst raw = response?.choices?.[0]?.message?.content;\nif (!raw) {\n  throw new Error('Empty LLM response');\n}\nconst cleaned = String(raw).replace(/```json\\s*|\\s*```/g, '').trim();\nconst data = JSON.parse(cleaned);\n\nlet sourceData = {};\ntry {\n  sourceData = $('Extract Email & Filter Attachments').item.json || {};\n} catch {\n  sourceData = {};\n}\n\nconst totalNum = data.total_amount === null || data.total_amount === undefined || data.total_amount === ''\n  ? null\n  : Number(String(data.total_amount).replace(/,/g, ''));\nconst taxNum = data.tax_amount === null || data.tax_amount === undefined || data.tax_amount === ''\n  ? null\n  : Number(String(data.tax_amount).replace(/,/g, ''));\n\nconst needsReview = data.needs_review === true || data.needs_review === 'true';\nconst totalAmount = Number.isFinite(totalNum) ? totalNum : null;\nconst taxAmount = Number.isFinite(taxNum) ? taxNum : null;\n\nlet priorityTier = 'low';\nif (needsReview || (totalAmount !== null && totalAmount > 20000)) {\n  priorityTier = 'urgent';\n} else if (totalAmount !== null && totalAmount >= 5000) {\n  priorityTier = 'normal';\n}\n\nreturn {\n  json: {\n    is_financial_document: data.is_financial_document === true || data.is_financial_document === 'true',\n    document_type: data.document_type || 'other',\n    direction: data.direction || null,\n    vendor_name: data.vendor_name || null,\n    invoice_number: data.invoice_number || null,\n    invoice_date: data.invoice_date || null,\n    total_amount: totalAmount,\n    tax_amount: taxAmount,\n    currency: data.currency || null,\n    needs_review: needsReview,\n    review_reason: data.review_reason || null,\n    priority_tier: priorityTier,\n    received_at: sourceData.received_at || new Date().toISOString(),\n    from_email: sourceData.from_email || null,\n    subject: sourceData.subject || null,\n    message_id: sourceData.message_id || `msg_${Date.now()}`,\n    attachment_name: sourceData.attachment_name || '',\n    processed_at: new Date().toISOString(),\n  },\n};"
+      },
+      "id": "35beae98-0902-4a40-99f3-55dade0d44f4",
+      "name": "Parse & Normalize Invoice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        64
+      ],
+      "notes": "Runs per item so multiple attachments per email are never dropped; preserves real nulls."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "is-fin-0001",
+              "leftValue": "={{ $json.is_financial_document }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "517f606d-440c-4e04-8e33-7121b7dedc36",
+      "name": "Is Financial Document?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1440,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "tier-urgent",
+                    "leftValue": "={{ $json.priority_tier }}",
+                    "rightValue": "urgent",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "urgent"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "tier-normal",
+                    "leftValue": "={{ $json.priority_tier }}",
+                    "rightValue": "normal",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "normal"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "low"
+        }
+      },
+      "id": "717d4b19-62fd-450a-961e-679a00e71880",
+      "name": "Route by Priority Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1888,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "<__PLACEHOLDER_VALUE__Manager or Accountant Telegram Chat ID__>",
+        "text": "={{ \"🚨 *فاتورة عاجلة / تحتاج مراجعة*\\n\" +\n\"• النوع: \" + ($json.document_type || \"-\") + \" (\" + ($json.direction || \"غير محدد\") + \")\\n\" +\n\"• الطرف: \" + ($json.vendor_name || \"غير محدد\") + \"\\n\" +\n\"• الرقم: \" + ($json.invoice_number || \"غير محدد\") + \"\\n\" +\n\"• المبلغ: \" + ($json.total_amount ?? \"غير محدد\") + \" \" + ($json.currency || \"\") + \"\\n\" +\n($json.needs_review ? \"⚠️ سبب المراجعة: \" + ($json.review_reason || \"غير مكتمل\") : \"\") }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fb510b17-da52-4013-a149-c95f8761b3b5",
+      "name": "Send Urgent Invoice Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2112,
+        16
+      ],
+      "webhookId": "YOUR_TELEGRAM_WEBHOOK_ID",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "<__PLACEHOLDER_VALUE__Manager or Admin Telegram Chat ID__>",
+        "text": "={{ \"❌ خطأ في معالجة فاتورة واردة: \" + ($json.error?.message || $json.message || \"Unknown error\") }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "92c6f5c1-e469-43c6-943b-88e92532c94f",
+      "name": "Notify Invoice Processing Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        352
+      ],
+      "webhookId": "YOUR_TELEGRAM_WEBHOOK_ID",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.invoices (\n  message_id, attachment_name, from_email, subject, received_at, processed_at,\n  is_financial_document, document_type, direction, vendor_name, invoice_number,\n  invoice_date, total_amount, tax_amount, currency, needs_review, review_reason, priority_tier\n)\nVALUES (\n  $1, $2, $3, $4, $5::timestamptz, $6::timestamptz,\n  $7::boolean, $8, $9, $10, $11,\n  NULLIF($12, '')::date, $13::numeric, $14::numeric, $15, $16::boolean, $17, $18\n)\nON CONFLICT (message_id, attachment_name) DO UPDATE SET\n  processed_at = EXCLUDED.processed_at,\n  document_type = EXCLUDED.document_type,\n  direction = EXCLUDED.direction,\n  vendor_name = EXCLUDED.vendor_name,\n  invoice_number = EXCLUDED.invoice_number,\n  invoice_date = EXCLUDED.invoice_date,\n  total_amount = EXCLUDED.total_amount,\n  tax_amount = EXCLUDED.tax_amount,\n  currency = EXCLUDED.currency,\n  needs_review = EXCLUDED.needs_review,\n  review_reason = EXCLUDED.review_reason,\n  priority_tier = EXCLUDED.priority_tier\nRETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [\n  $json.message_id,\n  $json.attachment_name || '',\n  $json.from_email,\n  $json.subject,\n  $json.received_at,\n  $json.processed_at,\n  $json.is_financial_document,\n  $json.document_type,\n  $json.direction,\n  $json.vendor_name,\n  $json.invoice_number,\n  $json.invoice_date,\n  $json.total_amount,\n  $json.tax_amount,\n  $json.currency,\n  $json.needs_review,\n  $json.review_reason,\n  $json.priority_tier\n] }}"
+        }
+      },
+      "id": "ca42c45b-fa16-44b7-986b-7f13c679a7f7",
+      "name": "Insert Invoice in Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1664,
+        64
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    }
+  ],
+  "connections": {
+    "Extract Email & Filter Attachments": {
+      "main": [
+        [
+          {
+            "node": "Has Valid Attachment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Valid Attachment?": {
+      "main": [
+        [
+          {
+            "node": "Parse Attachment via Claude",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Filter Financial Email Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Attachment via Claude": {
+      "main": [
+        [
+          {
+            "node": "Parse & Normalize Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Invoice Processing Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Financial Email Text": {
+      "main": [
+        [
+          {
+            "node": "Likely Financial Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Likely Financial Email?": {
+      "main": [
+        [
+          {
+            "node": "Parse Email Text via Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Email Text via Claude": {
+      "main": [
+        [
+          {
+            "node": "Parse & Normalize Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Invoice Processing Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Normalize Invoice": {
+      "main": [
+        [
+          {
+            "node": "Is Financial Document?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Financial Document?": {
+      "main": [
+        [
+          {
+            "node": "Insert Invoice in Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Priority Tier": {
+      "main": [
+        [
+          {
+            "node": "Send Urgent Invoice Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Invoice in Postgres": {
+      "main": [
+        [
+          {
+            "node": "Route by Priority Tier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Invoice Processing Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "YOUR_N8N_INSTANCE_ID"
+  }
+}
